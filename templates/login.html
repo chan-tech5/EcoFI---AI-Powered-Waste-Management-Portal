@@ -236,6 +236,17 @@
     <!-- ── Scripts ── -->
     <!-- Essential custom JS logic for Tabs & Cognito -->
     <script>
+        // If user is already logged in, redirect to their dashboard
+        (function() {
+            const token = localStorage.getItem("id_token");
+            if (token) {
+                const userType = localStorage.getItem("userType") || "User";
+                const dest = userType === "Business" ? "/business.html" : "/user.html";
+                window.location.href = dest;
+                return;
+            }
+        })();
+
         function switchTab(evt, id) {
             // Save selected role when switching tab
             localStorage.setItem("userType", id);
@@ -309,7 +320,7 @@
                         <h4>Platform</h4>
                         <a href="login.html">Login</a>
                         <a href="donate.html">Donate</a>
-                        <a href="volunteer.html">Volunteer</a>
+                        <a href="community.html#volunteer">Volunteer</a>
                         <a href="#">Privacy Policy</a>
                     </div>
                     <div class="footer-contact">

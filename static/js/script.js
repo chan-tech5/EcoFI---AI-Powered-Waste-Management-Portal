@@ -147,3 +147,37 @@ document.addEventListener('click', (event) => {
         navbar.classList.remove('active');
     }
 });
+
+// ── AUTH-AWARE NAVBAR ─────────────────────────────────────────
+// Dynamically swaps Login <-> Logout based on session state.
+// Runs on every page since script.js is loaded globally.
+(function initAuthNavbar() {
+    const token = localStorage.getItem("id_token");
+    const navLoginBtn = document.querySelector(".nav-login");
+    const footerLoginLink = document.querySelector('a[href="login.html"]');
+
+    if (token && navLoginBtn) {
+        // User is logged in — show Logout button
+        const userType = localStorage.getItem("userType") || "User";
+        const dashboardPage = userType === "Business" ? "/business.html" : "/user.html";
+
+        // Update navbar button text and behavior
+        navLoginBtn.innerHTML = 'Logout <i class="fas fa-sign-out-alt"></i>';
+        navLoginBtn.href = "#";
+        navLoginBtn.classList.add("nav-logout");
+        navLoginBtn.addEventListener("click", function(e) {
+            e.preventDefault();
+            // Clear all session data
+            localStorage.removeItem("id_token");
+            localStorage.removeItem("userType");
+            // Redirect to home page
+            window.location.href = "/index.html";
+        });
+
+        // Also update the footer "Login" link to "Dashboard"
+        if (footerLoginLink && !footerLoginLink.classList.contains("nav-login")) {
+            footerLoginLink.textContent = "Dashboard";
+            footerLoginLink.href = dashboardPage;
+        }
+    }
+})();

@@ -14,7 +14,9 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
     
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://maps.googleapis.com/maps/api/js?key=b1fab2921c2a4edaa6f80559232412&callback=initMap" async defer></script>
+    <!-- Leaflet.js (Free, No API Key Required) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body>
     <!-- ── SECURITY GUARD (Cognito Session Check) ── -->
@@ -185,7 +187,7 @@
                         <h4>Platform</h4>
                         <a href="login.html">Login</a>
                         <a href="donate.html">Donate</a>
-                        <a href="volunteer.html">Volunteer</a>
+                        <a href="community.html#volunteer">Volunteer</a>
                         <a href="#">Privacy Policy</a>
                     </div>
                     <div class="footer-contact">
@@ -214,7 +216,40 @@
             localStorage.removeItem('userType');
         }
 
-        // Global Chart Defaults for Dark Theme Readability
+        // ── NAVBAR ACTIVE STATE SWITCHER ──
+        (function initNavActive() {
+            const navLinks = document.querySelectorAll('.taskbar a[href^="#"]');
+            navLinks.forEach(link => {
+                link.addEventListener('click', function() {
+                    // Remove active from all nav links
+                    document.querySelectorAll('.taskbar a').forEach(a => a.classList.remove('nav-active'));
+                    // Set active on clicked link
+                    this.classList.add('nav-active');
+                });
+            });
+
+            // Also update active state on scroll
+            const sections = document.querySelectorAll('section[id]');
+            window.addEventListener('scroll', function() {
+                let current = '';
+                sections.forEach(section => {
+                    const sectionTop = section.offsetTop - 120;
+                    if (window.scrollY >= sectionTop) {
+                        current = section.getAttribute('id');
+                    }
+                });
+                if (current) {
+                    document.querySelectorAll('.taskbar a').forEach(a => {
+                        a.classList.remove('nav-active');
+                        if (a.getAttribute('href') === '#' + current) {
+                            a.classList.add('nav-active');
+                        }
+                    });
+                }
+            });
+        })();
+
+        // ── CHART.JS ──
         Chart.defaults.color = '#cbd5e1';
         Chart.defaults.borderColor = 'rgba(255, 255, 255, 0.1)';
 
@@ -227,7 +262,6 @@
                     datasets: [{
                         label: 'Waste Categories (Tons)',
                         data: [30, 50, 20, 10, 40],
-                        // Upgraded to premium bright gradients/colors matching the theme
                         backgroundColor: ['#F44336', '#00c853', '#2196F3', '#FFC107', '#9C27B0'],
                         borderRadius: 4
                     }]
@@ -245,32 +279,52 @@
             });
         }
 
-        function initMap() {
+        // ── LEAFLET.JS LIVE MAP (Free, No API Key) ──
+        (function initLeafletMap() {
             var mapElement = document.getElementById('map');
-            if (mapElement) {
-                var map = new google.maps.Map(mapElement, {
-                    center: { lat: 40.7128, lng: -74.0060 }, 
-                    zoom: 12,
-                    // Inject basic dark styles if wanted, but standard maps are fine
-                    styles: [
-                        { elementType: "geometry", stylers: [{ color: "#242f3e" }] },
-                        { elementType: "labels.text.stroke", stylers: [{ color: "#242f3e" }] },
-                        { elementType: "labels.text.fill", stylers: [{ color: "#746855" }] },
-                        {
-                            featureType: "road",
-                            elementType: "geometry",
-                            stylers: [{ color: "#38414e" }]
-                        },
-                    ]
-                });
+            if (!mapElement) return;
 
-                var marker = new google.maps.Marker({
-                    position: { lat: 40.73061, lng: -73.935242 },
-                    map: map,
-                    title: "Waste Collection Vehicle"
+            // Center on Chennai (user's location)
+            var map = L.map('map', {
+                center: [13.0827, 80.2707],
+                zoom: 13,
+                zoomControl: true
+            });
+
+            // Dark-themed tile layer (matches Glassmorphism UI)
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>',
+                subdomains: 'abcd',
+                maxZoom: 19
+            }).addTo(map);
+
+            // Simulated Fleet Vehicles
+            var vehicles = [
+                { lat: 13.0827, lng: 80.2707, title: 'Vehicle #1 — Active', status: 'active' },
+                { lat: 13.0600, lng: 80.2500, title: 'Vehicle #2 — In Transit', status: 'transit' },
+                { lat: 13.1000, lng: 80.2900, title: 'Vehicle #3 — Idle', status: 'idle' },
+                { lat: 13.0450, lng: 80.2350, title: 'Vehicle #4 — Active', status: 'active' },
+                { lat: 13.0750, lng: 80.2100, title: 'Vehicle #5 — Maintenance', status: 'idle' }
+            ];
+
+            var statusColors = { active: '#00c853', transit: '#2196F3', idle: '#FFC107' };
+
+            vehicles.forEach(function(v) {
+                var color = statusColors[v.status] || '#fff';
+                var icon = L.divIcon({
+                    className: 'custom-marker',
+                    html: '<div style="background:' + color + '; width:14px; height:14px; border-radius:50%; border:3px solid #fff; box-shadow: 0 0 10px ' + color + ';">' + '</div>',
+                    iconSize: [20, 20],
+                    iconAnchor: [10, 10]
                 });
-            }
-        }
+                L.marker([v.lat, v.lng], { icon: icon })
+                    .addTo(map)
+                    .bindPopup('<strong>' + v.title + '</strong><br>Status: <span style="color:' + color + '">' + v.status.toUpperCase() + '</span>');
+            });
+
+            // Fix Leaflet rendering in hidden/scrolled containers
+            setTimeout(function() { map.invalidateSize(); }, 500);
+        })();
     </script>
 </body>
 </html>

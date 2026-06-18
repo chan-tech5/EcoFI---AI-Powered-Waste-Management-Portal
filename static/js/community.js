@@ -149,6 +149,23 @@
             document.getElementById(`tab-${target}`).classList.add('active');
         });
     });
+
+    // Auto-activate tab from URL hash (e.g., community.html#volunteer)
+    const hash = window.location.hash.replace('#', '');
+    if (hash) {
+        const targetBtn = document.querySelector(`.tab-btn[data-tab="${hash}"]`);
+        const targetContent = document.getElementById(`tab-${hash}`);
+        if (targetBtn && targetContent) {
+            tabBtns.forEach(b => b.classList.remove('active'));
+            tabContents.forEach(c => c.classList.remove('active'));
+            targetBtn.classList.add('active');
+            targetContent.classList.add('active');
+            // Scroll to the tabs section
+            setTimeout(() => {
+                document.getElementById('tabs-section')?.scrollIntoView({ behavior: 'smooth' });
+            }, 300);
+        }
+    }
 })();
 
 /* ── Star Rating ── */
