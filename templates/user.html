@@ -98,24 +98,48 @@
             <p style="color: #94a3b8; margin-bottom: 20px;">Spotted a waste dump? Report it instantly so local authorities can take action.</p>
             
             <div class="form-group">
-                <label for="location"><i class="fas fa-map-marker-alt"></i> Location</label>
-                <input type="text" id="location" placeholder="Enter full address or coordinate location">
+                <label for="issueType"><i class="fas fa-list-ul"></i> Issue Type <span style="color: #F44336;">*</span></label>
+                <select id="issueType" style="width: 100%; padding: 12px 16px; background: #0f1729; border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; color: #fff; font-size: 0.95rem; font-family: 'Inter', sans-serif; outline: none; cursor: pointer;">
+                    <option value="" disabled selected style="background: #0f1729; color: #64748b;">Select issue type...</option>
+                    <option value="Overflow" style="background: #0f1729; color: #fff; padding: 10px;">🗑️ Overflow (Bin Full / Overflowing)</option>
+                    <option value="Mixed Waste" style="background: #0f1729; color: #fff; padding: 10px;">♻️ Mixed Waste (Unsegregated)</option>
+                    <option value="Illegal Dumping" style="background: #0f1729; color: #fff; padding: 10px;">🚫 Illegal Dumping</option>
+                    <option value="Open Burning" style="background: #0f1729; color: #fff; padding: 10px;">🔥 Open Burning of Waste</option>
+                    <option value="Blocked Drain" style="background: #0f1729; color: #fff; padding: 10px;">🌊 Blocked Drain / Waterway</option>
+                    <option value="Others" style="background: #0f1729; color: #fff; padding: 10px;">📋 Others</option>
+                </select>
             </div>
 
             <div class="form-group">
-                <label for="description"><i class="fas fa-comment-alt"></i> Description</label>
-                <textarea id="description" rows="3" placeholder="Describe the severity and contents of the issue..."></textarea>
+                <label for="report-location"><i class="fas fa-map-marker-alt"></i> Location <span style="color: #F44336;">*</span></label>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <input type="text" id="report-location" placeholder="Enter address or click detect" style="flex: 1;">
+                    <button type="button" id="detectLocationBtn" onclick="detectLocation()" style="padding: 12px 18px; background: linear-gradient(135deg, #00c853, #00e676); border: none; border-radius: 10px; color: #0a0f1a; font-weight: 600; cursor: pointer; white-space: nowrap; font-size: 0.85rem; transition: all 0.3s ease;">
+                        <i class="fas fa-crosshairs"></i> Detect
+                    </button>
+                </div>
+                <input type="hidden" id="report-latitude">
+                <input type="hidden" id="report-longitude">
+                <p id="geo-status" style="margin-top: 8px; font-size: 0.8rem; color: #64748b;"></p>
             </div>
 
             <div class="form-group">
-                <label for="issueImage"><i class="fas fa-camera"></i> Upload Geotagged Image (Optional)</label>
-                <input type="file" id="issueImage" accept="image/*">
+                <label for="report-description"><i class="fas fa-comment-alt"></i> Description (Optional)</label>
+                <textarea id="report-description" rows="3" placeholder="Describe the severity and contents of the issue..."></textarea>
             </div>
 
-            <button class="btn-submit" onclick="submitIssue()">
+            <div class="form-group">
+                <label for="issueImage"><i class="fas fa-camera"></i> Upload Waste Image <span style="color: #F44336;">*</span></label>
+                <input type="file" id="issueImage" accept="image/*" onchange="previewReportImage(this)">
+                <div id="reportImagePreview" style="display: none; margin-top: 12px;">
+                    <img id="reportPreviewImg" src="" alt="Preview" style="max-width: 100%; max-height: 200px; border-radius: 10px; border: 2px solid rgba(0, 200, 83, 0.3); object-fit: cover;">
+                </div>
+            </div>
+
+            <button class="btn-submit" onclick="submitIssue()" id="submitReportBtn">
                 <i class="fas fa-paper-plane"></i> Submit Report
             </button>
-            <p id="issue-status" style="margin-top: 15px; color: #00c853; font-weight: bold;"></p>
+            <p id="report-feedback" style="margin-top: 15px; font-weight: bold;"></p>
         </section>
 
         <!-- Track Issue Status -->
@@ -125,21 +149,18 @@
                 <table class="data-table">
                     <thead>
                         <tr>
-                            <th>Issue ID</th>
+                            <th>Report ID</th>
+                            <th>Issue Type</th>
                             <th>Location</th>
+                            <th>Date</th>
                             <th>Status</th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody id="reports-table-body">
                         <tr>
-                            <td>#001</td>
-                            <td>Main Street, City Center</td>
-                            <td><span class="badge-status badge-pending">Pending</span></td>
-                        </tr>
-                        <tr>
-                            <td>#002</td>
-                            <td>Park Avenue, Sector 5</td>
-                            <td><span class="badge-status badge-resolved">Resolved</span></td>
+                            <td colspan="5" style="text-align: center; color: #64748b; padding: 30px;">
+                                <i class="fas fa-spinner fa-spin"></i> Loading reports...
+                            </td>
                         </tr>
                     </tbody>
                 </table>
@@ -244,6 +265,48 @@
     <script src="/static/js/dashboard.js"></script>
     <!-- Interactive FAQ toggle -->
     <script>
+        // ── NAVBAR ACTIVE STATE SWITCHER ──────────────────────────
+        (function initNavActive() {
+            const navLinks = document.querySelectorAll('.taskbar a[href^="#"]');
+            navLinks.forEach(link => {
+                link.addEventListener('click', function(e) {
+                    // Remove active from all nav links
+                    document.querySelectorAll('.taskbar a').forEach(a => a.classList.remove('nav-active'));
+                    // Set active on clicked link
+                    this.classList.add('nav-active');
+
+                    // Smooth scroll to target section
+                    const targetId = this.getAttribute('href').substring(1);
+                    const targetSection = document.getElementById(targetId);
+                    if (targetSection) {
+                        e.preventDefault();
+                        targetSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }
+                });
+            });
+
+            // Also update active state on scroll
+            const sections = document.querySelectorAll('section[id]');
+            window.addEventListener('scroll', function() {
+                let current = '';
+                sections.forEach(section => {
+                    const sectionTop = section.offsetTop - 120;
+                    if (window.scrollY >= sectionTop) {
+                        current = section.getAttribute('id');
+                    }
+                });
+                if (current) {
+                    document.querySelectorAll('.taskbar a').forEach(a => {
+                        a.classList.remove('nav-active');
+                        if (a.getAttribute('href') === '#' + current) {
+                            a.classList.add('nav-active');
+                        }
+                    });
+                }
+            });
+        })();
+
+        // FAQ Toggle
         document.querySelectorAll('.faq-question').forEach(button => {
             button.addEventListener('click', () => {
                 const faqItem = button.parentElement;
@@ -251,16 +314,232 @@
             });
         });
 
-        // Dummy submit functions for visual feedback
-        function submitIssue() {
-            document.getElementById('issue-status').innerText = "Report submitted successfully! Thank you.";
-            setTimeout(() => { document.getElementById('issue-status').innerText = "";}, 3000);
+        // ── IMAGE PREVIEW ────────────────────────────────────────
+        function previewReportImage(input) {
+            const preview = document.getElementById('reportImagePreview');
+            const img = document.getElementById('reportPreviewImg');
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    img.src = e.target.result;
+                    preview.style.display = 'block';
+                };
+                reader.readAsDataURL(input.files[0]);
+            } else {
+                preview.style.display = 'none';
+            }
         }
+
+        // ── GEOLOCATION DETECTION ────────────────────────────────
+        function detectLocation() {
+            const btn = document.getElementById('detectLocationBtn');
+            const geoStatus = document.getElementById('geo-status');
+            const locationInput = document.getElementById('report-location');
+
+            if (!navigator.geolocation) {
+                geoStatus.textContent = 'Geolocation is not supported by your browser.';
+                geoStatus.style.color = '#F44336';
+                return;
+            }
+
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Detecting...';
+            btn.disabled = true;
+            geoStatus.textContent = 'Requesting location access...';
+            geoStatus.style.color = '#FFC107';
+
+            navigator.geolocation.getCurrentPosition(
+                function(position) {
+                    const lat = position.coords.latitude.toFixed(6);
+                    const lng = position.coords.longitude.toFixed(6);
+
+                    document.getElementById('report-latitude').value = lat;
+                    document.getElementById('report-longitude').value = lng;
+
+                    geoStatus.textContent = `Coordinates: ${lat}, ${lng} — Fetching address...`;
+                    geoStatus.style.color = '#00c853';
+
+                    // Reverse geocode with free Nominatim API
+                    fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`)
+                        .then(r => r.json())
+                        .then(data => {
+                            const address = data.display_name || `${lat}, ${lng}`;
+                            locationInput.value = address;
+                            geoStatus.innerHTML = `<i class="fas fa-check-circle" style="color:#00c853;"></i> Location detected: ${lat}, ${lng}`;
+                            btn.innerHTML = '<i class="fas fa-check"></i> Detected';
+                            btn.disabled = false;
+                        })
+                        .catch(() => {
+                            locationInput.value = `${lat}, ${lng}`;
+                            geoStatus.innerHTML = `<i class="fas fa-check-circle" style="color:#00c853;"></i> Coordinates set: ${lat}, ${lng}`;
+                            btn.innerHTML = '<i class="fas fa-check"></i> Detected';
+                            btn.disabled = false;
+                        });
+                },
+                function(error) {
+                    let msg = 'Location detection failed.';
+                    if (error.code === 1) msg = 'Permission denied. Please allow location access.';
+                    if (error.code === 2) msg = 'Location unavailable. Please enter manually.';
+                    if (error.code === 3) msg = 'Request timed out. Please try again.';
+                    geoStatus.textContent = msg;
+                    geoStatus.style.color = '#F44336';
+                    btn.innerHTML = '<i class="fas fa-crosshairs"></i> Detect';
+                    btn.disabled = false;
+                },
+                { enableHighAccuracy: true, timeout: 10000 }
+            );
+        }
+
+        // ── SUBMIT REPORT (REAL API CALL) ────────────────────────
+        function submitIssue() {
+            const feedback = document.getElementById('report-feedback');
+            const btn = document.getElementById('submitReportBtn');
+
+            const issueType = document.getElementById('issueType').value;
+            const location = document.getElementById('report-location').value.trim();
+            const latitude = document.getElementById('report-latitude').value;
+            const longitude = document.getElementById('report-longitude').value;
+            const description = document.getElementById('report-description').value.trim();
+            const imageInput = document.getElementById('issueImage');
+
+            // Validation
+            if (!issueType) {
+                feedback.textContent = 'Please select an issue type.';
+                feedback.style.color = '#F44336';
+                return;
+            }
+            if (!location) {
+                feedback.textContent = 'Please enter or detect your location.';
+                feedback.style.color = '#F44336';
+                return;
+            }
+            if (!imageInput.files || imageInput.files.length === 0) {
+                feedback.textContent = 'Please upload a waste image.';
+                feedback.style.color = '#F44336';
+                return;
+            }
+
+            // Build FormData
+            const formData = new FormData();
+            formData.append('issueType', issueType);
+            formData.append('location', location);
+            formData.append('latitude', latitude);
+            formData.append('longitude', longitude);
+            formData.append('description', description);
+            formData.append('image', imageInput.files[0]);
+
+            // Show loading state
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Submitting...';
+            btn.disabled = true;
+            feedback.textContent = '';
+
+            fetch('/api/report', {
+                method: 'POST',
+                body: formData
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    feedback.innerHTML = `<i class="fas fa-check-circle"></i> Report submitted! ID: <strong>${data.report_id}</strong>`;
+                    feedback.style.color = '#00c853';
+
+                    // Reset form
+                    document.getElementById('issueType').selectedIndex = 0;
+                    document.getElementById('report-location').value = '';
+                    document.getElementById('report-latitude').value = '';
+                    document.getElementById('report-longitude').value = '';
+                    document.getElementById('report-description').value = '';
+                    imageInput.value = '';
+                    document.getElementById('reportImagePreview').style.display = 'none';
+                    document.getElementById('geo-status').textContent = '';
+                    document.getElementById('detectLocationBtn').innerHTML = '<i class="fas fa-crosshairs"></i> Detect';
+
+                    // Refresh tracking table
+                    loadReports();
+                } else {
+                    feedback.textContent = 'Error: ' + (data.error || 'Submission failed.');
+                    feedback.style.color = '#F44336';
+                }
+            })
+            .catch(err => {
+                feedback.textContent = 'Network error. Please try again.';
+                feedback.style.color = '#F44336';
+                console.error(err);
+            })
+            .finally(() => {
+                btn.innerHTML = '<i class="fas fa-paper-plane"></i> Submit Report';
+                btn.disabled = false;
+            });
+        }
+
+        // ── LOAD REPORTS INTO TRACKING TABLE ─────────────────────
+        function loadReports() {
+            const tbody = document.getElementById('reports-table-body');
+
+            fetch('/api/reports')
+                .then(res => res.json())
+                .then(reports => {
+                    if (reports.length === 0) {
+                        tbody.innerHTML = `
+                            <tr>
+                                <td colspan="5" style="text-align: center; color: #64748b; padding: 30px;">
+                                    <i class="fas fa-inbox"></i> No reports yet. Submit your first report above!
+                                </td>
+                            </tr>`;
+                        return;
+                    }
+
+                    // Show newest first
+                    const sorted = reports.slice().reverse();
+                    tbody.innerHTML = sorted.map(r => {
+                        const date = new Date(r.timestamp).toLocaleDateString('en-IN', {
+                            day: '2-digit', month: 'short', year: 'numeric'
+                        });
+                        const statusClass = r.status === 'Resolved' ? 'badge-resolved'
+                                          : r.status === 'Rejected' ? 'badge-rejected'
+                                          : 'badge-pending';
+                        return `<tr>
+                            <td style="font-family: monospace; color: #00c853;">${r.id}</td>
+                            <td>${r.issueType}</td>
+                            <td>${r.location.length > 40 ? r.location.substring(0, 40) + '...' : r.location}</td>
+                            <td>${date}</td>
+                            <td><span class="badge-status ${statusClass}">${r.status}</span></td>
+                        </tr>`;
+                    }).join('');
+
+                    // Also update doughnut chart if it exists
+                    updateIssueChart(reports);
+                })
+                .catch(() => {
+                    tbody.innerHTML = `
+                        <tr>
+                            <td colspan="5" style="text-align: center; color: #64748b; padding: 30px;">
+                                <i class="fas fa-inbox"></i> No reports yet. Submit your first report above!
+                            </td>
+                        </tr>`;
+                });
+        }
+
+        // ── UPDATE DOUGHNUT CHART WITH REAL DATA ─────────────────
+        function updateIssueChart(reports) {
+            const pending = reports.filter(r => r.status === 'Pending').length;
+            const resolved = reports.filter(r => r.status === 'Resolved').length;
+            const rejected = reports.filter(r => r.status === 'Rejected').length;
+
+            if (window.issueChartInstance) {
+                window.issueChartInstance.data.datasets[0].data = [pending, resolved, rejected];
+                window.issueChartInstance.update();
+            }
+        }
+
+        // Load reports on page load
+        document.addEventListener('DOMContentLoaded', loadReports);
+
         function submitFeedback() {
             alert('Feedback submitted!');
         }
         function logout() {
             localStorage.removeItem('id_token');
+            localStorage.removeItem('userType');
         }
     </script>
 </body>

@@ -386,8 +386,121 @@ def place_order():
     print(f"🛒 Order placed: {order_id} — {data['name']} — ₹{data['total']}")
     return jsonify({"success": True, "order_id": order_id})
 
+# ── Citizen Reporting Module ─────────────────────────────────
+REPORTS_FILE = os.path.join("data", "reports.json")
+REPORTS_UPLOAD_DIR = os.path.join("static", "uploads", "reports")
+os.makedirs(REPORTS_UPLOAD_DIR, exist_ok=True)
+if not os.path.exists(REPORTS_FILE):
+    with open(REPORTS_FILE, "w") as f:
+        json.dump([], f)
+
+@app.route("/api/report", methods=["POST"])
+def submit_report():
+    """Accept a citizen waste report with image upload."""
+    issue_type = request.form.get("issueType")
+    location = request.form.get("location")
+    latitude = request.form.get("latitude", "")
+    longitude = request.form.get("longitude", "")
+    description = request.form.get("description", "")
+    image_file = request.files.get("image")
+
+    # Validation
+    if not issue_type:
+        return jsonify({"error": "Issue type is required"}), 400
+    if not location:
+        return jsonify({"error": "Location is required"}), 400
+    if not image_file:
+        return jsonify({"error": "Image is required"}), 400
+
+    # Generate unique report ID
+    report_id = "RPT-" + datetime.now().strftime("%Y%m%d%H%M%S") + "-" + os.urandom(2).hex().upper()
+
+    # Save uploaded image
+    img_ext = os.path.splitext(image_file.filename)[1] or ".jpg"
+    img_filename = report_id + img_ext
+    img_path = os.path.join(REPORTS_UPLOAD_DIR, img_filename)
+    image_file.save(img_path)
+
+    # Build report record
+    record = {
+        "id": report_id,
+        "issueType": issue_type,
+        "location": location,
+        "latitude": latitude,
+        "longitude": longitude,
+        "description": description,
+        "image": "/" + img_path.replace("\\", "/"),
+        "status": "Pending",
+        "timestamp": datetime.now().isoformat()
+    }
+
+    # Save to JSON
+    try:
+        with open(REPORTS_FILE, "r") as f:
+            reports = json.load(f)
+    except (json.JSONDecodeError, FileNotFoundError):
+        reports = []
+
+    reports.append(record)
+    with open(REPORTS_FILE, "w") as f:
+        json.dump(reports, f, indent=2)
+
+    print(f"Report submitted: {report_id} -- {issue_type} at {location}")
+
+    return jsonify({
+        "success": True,
+        "report_id": report_id,
+        "issueType": issue_type,
+        "status": "Pending"
+    })
+
+@app.route("/api/reports", methods=["GET"])
+def get_reports():
+    """Return all citizen reports."""
+    try:
+        with open(REPORTS_FILE, "r") as f:
+            reports = json.load(f)
+    except (json.JSONDecodeError, FileNotFoundError):
+        reports = []
+    return jsonify(reports)
+
+@app.route("/api/report/<report_id>", methods=["PATCH"])
+def update_report(report_id):
+    """Update a report's status (Resolve / Reject)."""
+    data = request.get_json()
+    if not data or "status" not in data:
+        return jsonify({"error": "Missing 'status' field"}), 400
+
+    new_status = data["status"]
+    if new_status not in ["Pending", "Resolved", "Rejected"]:
+        return jsonify({"error": "Invalid status. Must be Pending, Resolved, or Rejected"}), 400
+
+    try:
+        with open(REPORTS_FILE, "r") as f:
+            reports = json.load(f)
+    except (json.JSONDecodeError, FileNotFoundError):
+        return jsonify({"error": "No reports found"}), 404
+
+    # Find and update the report
+    found = False
+    for report in reports:
+        if report["id"] == report_id:
+            report["status"] = new_status
+            report["resolved_at"] = datetime.now().isoformat() if new_status in ["Resolved", "Rejected"] else ""
+            found = True
+            break
+
+    if not found:
+        return jsonify({"error": f"Report {report_id} not found"}), 404
+
+    with open(REPORTS_FILE, "w") as f:
+        json.dump(reports, f, indent=2)
+
+    print(f"Report {report_id} updated to: {new_status}")
+    return jsonify({"success": True, "id": report_id, "status": new_status})
+
 
 # ── Run Server ───────────────────────────────────────────────
 if __name__ == "__main__":
-    print("🚀 Starting EcoFi server at http://127.0.0.1:5000")
+    print("Starting EcoFi server at http://127.0.0.1:5000")
     app.run(debug=True, port=5000)

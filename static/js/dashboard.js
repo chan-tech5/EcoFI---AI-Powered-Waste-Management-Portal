@@ -35,16 +35,17 @@ if (wasteCtx) {
     });
 }
 
-// Issue Reports Chart
+// Issue Reports Chart — Fetches real data from /api/reports
 const issueCtx = document.getElementById("issueChart");
 if (issueCtx) {
-    new Chart(issueCtx, {
+    // Create chart with placeholder data first
+    const issueChart = new Chart(issueCtx, {
         type: "doughnut",
         data: {
             labels: ["Pending", "Resolved", "Rejected"],
             datasets: [{
                 label: "Issue Reports",
-                data: [5, 12, 3], // Example values
+                data: [0, 0, 0],
                 backgroundColor: ["#FFC107", "#00c853", "#F44336"],
                 borderWidth: 0
             }]
@@ -56,4 +57,21 @@ if (issueCtx) {
             }
         }
     });
+
+    // Store globally so user.html can update it
+    window.issueChartInstance = issueChart;
+
+    // Fetch real data from API
+    fetch('/api/reports')
+        .then(res => res.json())
+        .then(reports => {
+            const pending = reports.filter(r => r.status === 'Pending').length;
+            const resolved = reports.filter(r => r.status === 'Resolved').length;
+            const rejected = reports.filter(r => r.status === 'Rejected').length;
+            issueChart.data.datasets[0].data = [pending, resolved, rejected];
+            issueChart.update();
+        })
+        .catch(() => {
+            // Keep zeros on error — chart stays empty
+        });
 }
